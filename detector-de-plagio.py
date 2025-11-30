@@ -1,3 +1,11 @@
+import unicodedata # Biblioteca nativa do Python para manipulação de caracteres Unicode. 
+# No projeto, ela é usada na função 'remover_acentos' para normalizar o texto,
+import math # Biblioteca nativa que fornece funções matemáticas padrão.
+from nltk.corpus import stopwords # Biblioteca para stop words em português
+# Necessário instalar a biblioteca nltk e baixar o corpus de stop words em português
+# pip install nltk
+
+
 # Pergunta ao usuário qual deve ser a opção de entrada para os textos
 def opcoes_entrada_texto():
     while True:
@@ -37,11 +45,20 @@ def solicitar_texto(numero_texto, modo):
         }
         return textos_pre_definidos[numero_texto]
 
+def remover_acentos(texto):
+    # Remove acentuação de um texto
+    nfkd = unicodedata.normalize('NFKD', texto)
+    return ''.join([c for c in nfkd if not unicodedata.combining(c)])
+
 # Função que propões reunir as 5 palavras mais frequentes em um texto
 # Retorna um dicionário com 5 registros, sendo: "palavra": frequencia
-def criar_dicionario_top5(texto):
+def calcular_tf(texto):
     # Lista de 220 stop words em lower case
-    stop_words = ['de',  'a',  'o',  'que',  'e',  'do',  'da',  'em',  'um',  'para',  'é',  'com',  'não',  'uma',  'os',  'no',  'se',  'na',  'por',  'mais',  'as',  'dos',  'como',  'mas',  'foi',  'ao',  'ele',  'das',  'tem',  'à',  'seu',  'sua',  'ou',  'ser',  'quando',  'muito',  'há',  'nos',  'já',  'está',  'eu',  'também',  'só',  'pelo',  'pela',  'até',  'isso',  'ela',  'entre',  'era',  'depois',  'sem',  'mesmo',  'aos',  'ter',  'seus',  'quem',  'nas',  'me',  'esse',  'eles',  'estão',  'você',  'tinha',  'foram',  'essa',  'num',  'nem',  'suas',  'meu',  'às',  'minha',  'têm',  'numa',  'pelos',  'elas',  'havia',  'seja',  'qual',  'será',  'nós',  'tenho',  'lhe',  'deles',  'essas',  'esses',  'pelas',  'este',  'fosse',  'dele',  'tu',  'te',  'vocês',  'vos',  'lhes',  'meus',  'minhas',  'teu',  'tua',  'teus',  'tuas',  'nosso',  'nossa',  'nossos',  'nossas',  'dela',  'delas',  'esta',  'estes',  'estas',  'aquele',  'aquela',  'aqueles',  'aquelas',  'isto',  'aquilo',  'estou',  'está',  'estamos',  'estão',  'estive',  'esteve',  'estivemos',  'estiveram',  'estava',  'estávamos',  'estavam',  'estivera',  'estivéramos',  'esteja',  'estejamos',  'estejam',  'estivesse',  'estivéssemos',  'estivessem',  'estiver',  'estivermos',  'estiverem',  'hei',  'há',  'havemos',  'hão',  'houve',  'houvemos',  'houveram',  'houvera',  'houvéramos',  'haja',  'hajamos',  'hajam',  'houvesse',  'houvéssemos',  'houvessem',  'houver',  'houvermos',  'houverem',  'houverei',  'houverá',  'houveremos',  'houverão',  'houveria',  'houveríamos',  'houveriam',  'sou',  'somos',  'são',  'era',  'éramos',  'eram',  'fui',  'foi',  'fomos',  'foram',  'fora',  'fôramos',  'seja',  'sejamos',  'sejam',  'fosse',  'fôssemos',  'fossem',  'for',  'formos',  'forem',  'serei',  'será',  'seremos',  'serão',  'seria',  'seríamos',  'seriam',  'tenho',  'tem',  'temos',  'tém',  'tinha',  'tínhamos',  'tinham',  'tive',  'teve',  'tivemos',  'tiveram',  'tivera',  'tivéramos',  'tenha',  'tenhamos',  'tenham',  'tivesse',  'tivéssemos',  'tivessem',  'tiver',  'tivermos',  'tiverem',  'terei',  'terá',  'teremos',  'terão',  'teria',  'teríamos',  'teriam']
+    
+    lista_stop_words = stopwords.words('portuguese')
+
+    stop_words = set([remover_acentos(palavra) for palavra in lista_stop_words])
+
     dicionario = {}
 
     pontuacao = ",!?.;/()[]\'\"\\"
@@ -51,57 +68,70 @@ def criar_dicionario_top5(texto):
 
     # Itera pelas palavras do texto, eliminando pontuação, stop words e formatando em lower case
     for palavra in texto.split():
-        palavra_lower = palavra.lower()
-        if palavra_lower not in stop_words:
-            if dicionario.get(palavra_lower) is None:
-                # Se a palavra ainda não foi adicionada ao dicionário, é acrescentada com 1 de frequência
-                dicionario.setdefault(palavra_lower, 1)
-            else:
-                # Se já existe no dicionário, soma 1 ao valor correspondente a sua frequência no texto
-                dicionario[palavra_lower] = dicionario.get(palavra_lower) + 1
+        palavra_lower = remover_acentos(palavra.lower())
+
+        #filtra stop words e palavras com apenas 1 caractere
+        if palavra_lower not in stop_words and len(palavra_lower) > 1:
+            # Contagem bruta
+            dicionario[palavra_lower] = dicionario.get(palavra_lower, 0) + 1
     
-    dicionario_top5 = {}
-    j = 0
-    # Ordena o dicionario com todas as palavras, com base em suas frequencias no texto
-    # Retorna um novo dicionario com as 5 palavras mais frequentes
-    for i in sorted(dicionario, key=dicionario.get, reverse=True):
-        dicionario_top5.setdefault(i, dicionario[i])
-        if j == 4:
-            break        
-        j += 1
-    return dicionario_top5
+    return dicionario
     
 def exibir_top5_palavras(dicionario_top5, numero_texto):
     print(f"Top 5 palavras - Texto {numero_texto}:")
 
     for palavra, frequencia in dicionario_top5.items():
         print(f"  - {palavra}: {frequencia}")
+    
     print()
 
-# Monta a estrutura de dados correspondente ao vocabulário encontrado nos três textos
-# É montado a partir das 5 palavras mais frequentes de cada um dos três textos
-def criar_vocabulario(dicionario1, dicionario2, dicionario3):
+def aplicar_tdidf_e_filtrar_top5(dicionario_texto1, dicionario_texto2, dicionario_texto3):
+    # Aplica o TD-IDF para cada palavra no vocabulário e filtra as 5 palavras com maior valor de TD-IDF em cada texto
+    # Retorna três dicionários, um para cada texto, contendo as 5 palavras com maior valor de TD-IDF e suas respectivas frequências
+    
+    # Lista com todos os dicionários 
+    vocabulario = [dicionario_texto1, dicionario_texto2, dicionario_texto3]
+    
+    total_textos = 3 # Total de textos analisados
 
-    # Cria um conjunto no qual cada elemento é único e representa uma palavra dos dicionários
-    # Será usada para criar as chaves do dicionário
-    todas_as_palavras = set(dicionario1.keys()) | set(dicionario2.keys()) | set(dicionario3.keys())
+    todas_palavras = set(dicionario_texto1.keys()) | (set(dicionario_texto2.keys())) | (set(dicionario_texto3.keys()))
 
-    # O vocabulário terá uma palavra como chave
-    # O valor correspondente a essa chave será uma lista que contenha a frequência da palavra em cada um dos três textos
-    # Exemplo de um registro: "palavra": [frequencia_texto1, frequencia_texto2, frequencia_texto3]
-    vocabulario = {}
+    # Dicionários para armazenar o resultado do TD-IDF para cada texto
+    tdidf_texto1 = {}
+    tdidf_texto2 = {}
+    tdidf_texto3 = {}
 
-    for palavra in todas_as_palavras:
-        # Para cada palavra, tenta utilizá-la como chave nos dicionários dos textos
-        # Se a palavra existe no dicionário, atribui sua frequência naquele texto. Caso contrário, atribui 0
-        frequencia_texto1 = dicionario1.get(palavra, 0)
-        frequencia_texto2 = dicionario2.get(palavra, 0)
-        frequencia_texto3 = dicionario3.get(palavra, 0)
+    for palavra in todas_palavras:
+        # ========== Calcula TF-IDF para cada palavra ==========
         
-        # Adiciona a palavra como chave no dicionário. Seu valor é uma lista das frequências
-        vocabulario[palavra] = [frequencia_texto1, frequencia_texto2, frequencia_texto3]
+        # Conta quantas vezes a palavra aparece
+        freq_doc = 0
+        for dicionario in vocabulario:
+            if palavra in dicionario:
+                freq_doc += 1
+        
+        # IDF = log(total de documentos / número de documentos com a palavra)
+        # Adiciona 1 para evitar divisão por zero
+        idf = math.log10(total_textos / freq_doc) 
 
-    return vocabulario
+        # ========== Calcula TF-IDF para cada texto ==========
+
+        if palavra in dicionario_texto1:   
+            tdidf_texto1[palavra] = dicionario_texto1[palavra] * idf
+        
+        if palavra in dicionario_texto2:
+            tdidf_texto2[palavra] = dicionario_texto2[palavra] * idf
+        
+        if palavra in dicionario_texto3:
+            tdidf_texto3[palavra] = dicionario_texto3[palavra] * idf
+    
+    # Filtragem do TOP 5
+    # Agora que temos o peso real do TD-IDF para cada palavra em cada texto, podemos filtrar as 5 palavras com maior valor de TD-IDF em cada texto
+    top5_texto1 = dict(sorted(tdidf_texto1.items(), key=lambda item: item[1], reverse=True)[:5])
+    top5_texto2 = dict(sorted(tdidf_texto2.items(), key=lambda item: item[1], reverse=True)[:5])
+    top5_texto3 = dict(sorted(tdidf_texto3.items(), key=lambda item: item[1], reverse=True)[:5])
+
+    return top5_texto1, top5_texto2, top5_texto3
 
 def calcular_produto_escalar(vetor_a, vetor_b):
     # Calcula o produto escalar entre dois vetores
@@ -136,9 +166,21 @@ def calcular_similaridade_cossenos(vetor_a, vetor_b):
     # Calcula ||B||
     magnitude_b = calcular_magnitude(vetor_b)
 
+    # Evita divisão por zero
+    if magnitude_a == 0 or magnitude_b == 0:
+        return 0.0
+    
+    similaridade = produto_escalar / (magnitude_a * magnitude_b)
+
+    # Trata casos em que a similaridade ultrapassa os limites esperados
+    if similaridade > 1:
+        return 1.0
+    if similaridade < 0:
+        return 0.0
+    
     # Calcula (A . B) / (||A|| ||B||)
     # Retorna a porcentagem de semelhança entre os textos
-    return  produto_escalar / (magnitude_a * magnitude_b)
+    return similaridade  
     
 # Essa função propõe definir mensagens indicando o nível de plágio, com base na porcentagem calculada a partir da similaridade de cossenos
 def niveis_plagio(porcentagem):
@@ -185,6 +227,27 @@ def verificar_plagio(vocabulario):
     print(f"- Porcentagem de similaridade: {porcentagem_plagio_texto1_texto3:.2f}%")
     print(f"- Análise: {niveis_plagio(porcentagem_plagio_texto1_texto3)}\n")
 
+def criar_vocabulario(top5_texto1, top5_texto2, top5_texto3):
+    # Cria o vocabulário com a combinação das principais palavras encontradas e a frequência delas em cada um dos textos
+    vocabulario = {}
+
+    # Cria um conjunto com todas as palavras únicas presentes nos Top 5 dos três textos
+    todas_palavras = set(top5_texto1.keys()) | set(top5_texto2.keys()) | set(top5_texto3.keys())
+
+    for palavra in todas_palavras:
+        # Para cada palavra, busca o score TF-IDF no dicionário de cada texto.
+        # Se a palavra não estiver entre as Top 5 daquele texto, o valor é 0.0
+
+        freq_texto1 = top5_texto1.get(palavra, 0)
+        freq_texto2 = top5_texto2.get(palavra, 0)
+        freq_texto3 = top5_texto3.get(palavra, 0)
+
+        # O valor no vocabulário será uma lista com os scores nos 3 textos
+        # Exemplo: "sol": [0.12, 0.0, 0.045]
+        vocabulario[palavra] = (freq_texto1, freq_texto2, freq_texto3)
+    
+    return vocabulario
+
 if __name__ == "__main__":
 
     print("\n==========================================")
@@ -218,21 +281,26 @@ if __name__ == "__main__":
     print("        PRINCIPAIS PALAVRAS")
     print("==========================================\n")
 
-    # Obtém as 5 palavras mais frequentes de cada texto
-    dicionario_texto1 = criar_dicionario_top5(texto1)
-    dicionario_texto2 = criar_dicionario_top5(texto2)
-    dicionario_texto3 = criar_dicionario_top5(texto3)
+    # Calcula a frequência das palavras em cada texto
+    dicionario_1 = calcular_tf(texto1)
+    dicionario_2 = calcular_tf(texto2)
+    dicionario_3 = calcular_tf(texto3)
+
+    # Aplica o TD-IDF e filtra as 5 palavras mais relevantes em cada texto
+    top5_tf_idf_texto1, top5_tf_idf_texto2, top5_tf_idf_texto3 = aplicar_tdidf_e_filtrar_top5(dicionario_1, dicionario_2, dicionario_3)
+
+
     # Exibe as palavras mais frequentes em cada texto
-    exibir_top5_palavras(dicionario_texto1, 1)
-    exibir_top5_palavras(dicionario_texto2, 2)
-    exibir_top5_palavras(dicionario_texto3, 3)
+    exibir_top5_palavras(top5_tf_idf_texto1, 1)
+    exibir_top5_palavras(top5_tf_idf_texto2, 2)
+    exibir_top5_palavras(top5_tf_idf_texto3, 3)
 
     print("\n==========================================")
     print("        RESULTADO DA ANÁLISE ")
     print("==========================================\n")
 
     # Cria o vocabulario com a combinação das principais palavras encontradas e a frequência delas em cada um dos textos
-    vocabulario = criar_vocabulario(dicionario_texto1, dicionario_texto2, dicionario_texto3)
+    vocabulario = criar_vocabulario(top5_tf_idf_texto1, top5_tf_idf_texto2, top5_tf_idf_texto3)
 
     # Chama as funções responsáveis pelos cálculos e realiza a análise de similaridade dos textos1  
     verificar_plagio(vocabulario)
