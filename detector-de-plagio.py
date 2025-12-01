@@ -1,31 +1,61 @@
-import unicodedata # Biblioteca nativa do Python para manipulação de caracteres Unicode. 
-# No projeto, ela é usada na função 'remover_acentos' para normalizar o texto,
-import math # Biblioteca nativa que fornece funções matemáticas padrão.
-from nltk.corpus import stopwords # Biblioteca para stop words em português
-# Necessário instalar a biblioteca nltk e baixar o corpus de stop words em português
-# pip install nltk
+# --- Bibliotecas Nativas ---
+import os           # Interação com sistema (limpar tela, arquivos)
+import math         # Funções matemáticas (log, raiz)
+import unicodedata  # Normalização de texto (remoção de acentos)
 
+# --- Bibliotecas Externas ---
+# Requer instalação: pip install nltk
+from nltk.corpus import stopwords 
 
-# Pergunta ao usuário qual deve ser a opção de entrada para os textos
+# --- Configuração de Cores (ANSI) ---
+class Cores:
+    RESET = "\033[0m"
+    BOLD = "\033[1m"
+    AZUL = "\033[94m"      # < 1%
+    VERDE = "\033[92m"     # 1-24%
+    AMARELO = "\033[93m"   # 25-49%
+    LARANJA = "\033[33m"   # 50-74% 
+    VERMELHO = "\033[91m"  # 75-100%
+    TITULO = "\033[1;36m"  # Ciano Brilhante
+
+def limpar_tela():
+    os.system('cls' if os.name == 'nt' else 'clear')
+
+def imprimir_cabecalho(texto):
+    print(f"\n{Cores.TITULO}{'=' * 50}")
+    print(f"{texto:^50}")
+    print(f"{'=' * 50}{Cores.RESET}\n")
+
+# --- Pergunta ao usuário qual deve ser a opção de entrada para os textos ---
 def opcoes_entrada_texto():
     while True:
-        print("Digite qual deve ser o modo de entrada dos textos:")
-        print("1 - Digitar texto manualmente")
-        print("2 - Carregar texto de um arquivo .txt")
-        print("3 - Usar textos padrão de teste")
+        limpar_tela()
+        print(f"{Cores.TITULO}{'=' * 50}")
+        print(f"{'SISTEMA DE ANÁLISE DE TEXTOS':^50}")
+        print(f"{'=' * 50}{Cores.RESET}")
+        print("\nComo você deseja inserir os dados?\n")
+        print(f"  [{Cores.VERDE}1{Cores.RESET}]   Digitar texto manualmente")
+        print(f"  [{Cores.VERDE}2{Cores.RESET}]   Carregar de arquivo .txt")
+        print(f"  [{Cores.VERDE}3{Cores.RESET}]   Usar textos padrão de teste")
+        print(f"\n{'-' * 50}")
+        
         opcao = input("Escolha uma opção: ")
 
         if opcao in ("1", "2", "3"):
             return opcao
         else:
-            print("Opção inválida. Tente novamente.\n")
+            print(f"\n{Cores.VERMELHO}Opção inválida! Pressione Enter...{Cores.RESET}")
+            input()
 
 
 # Função para solicitar os textos
 def solicitar_texto(numero_texto, modo):
+    
     # Inserir o texto manualmente
     if modo == "1":
-        return input(f"\nDigite o {numero_texto} texto:\n")
+        print(f"{Cores.BOLD}Digite o {numero_texto} texto:{Cores.RESET}")
+        return input("> ")
+    
     # Inserir por meio de arquivo .txt
     if modo == "2":
         while True:
@@ -34,8 +64,9 @@ def solicitar_texto(numero_texto, modo):
                 with open(caminho, "r", encoding="utf-8") as f:
                     return f.read()
             except Exception as e:
-                print(f"Erro ao abrir arquivo: {e}")
+                print(f"{Cores.VERMELHO}Erro ao abrir arquivo: {e}{Cores.RESET}")
                 print("Tente novamente.\n")
+    
     # Utilizar textos pré definidos
     if modo == "3":
         textos_pre_definidos = {
@@ -43,6 +74,7 @@ def solicitar_texto(numero_texto, modo):
             "segundo": "O coração é um órgão chave para a saúde e a existência. A tarefa primordial do coração é impulsionar o sangue por todo o organismo. O impulso constante do coração assegura que o oxigênio alcance toda célula. Preservar a saúde do coração é essencial. Uma excelente saúde cardíaca garante uma existência melhor. Assim, zelar pelo órgão coração é necessário para a saúde geral.",
             "terceiro": "O sol é a fonte principal de energia para as plantas. As plantas utilizam a luz do sol no processo de fotossíntese. A fotossíntese é o processo onde as plantas convertem luz em alimento. O sol é indispensável para que o processo da fotossíntese ocorra. Sem o sol, as plantas não produziriam alimento. Portanto, a energia do sol sustenta a vida das plantas."
         }
+
         return textos_pre_definidos[numero_texto]
 
 def remover_acentos(texto):
@@ -186,18 +218,24 @@ def calcular_similaridade_cossenos(vetor_a, vetor_b):
 def niveis_plagio(porcentagem):
     if 0 <= porcentagem < 1:
         mensagem = "Nenhuma correspondência foi detectada entre os textos. O conteúdo de um original em relação ao outro."
+        cor = Cores.AZUL
     elif 1 <= porcentagem < 25:
         mensagem = "Correspondência MÍNIMA entre os textos. Baixo nível de similaridade, não sendo considerado plágio."
+        cor = Cores.VERDE
     elif 25 <= porcentagem < 50:
         mensagem = "Correspondência MODERADA entre os textos. Há certa similaridade entre eles, mas não é considerado plágio."
+        cor = Cores.AMARELO
     elif 50 <= porcentagem < 75:
         mensagem = "Correspondência SUBSTANCIAL entre os textos. Alto risco de plágio, devido ao conteúdo significativamente similar ao original."
+        cor = Cores.LARANJA
     elif 75 <= porcentagem <= 100:
         mensagem = "Correspondência ALTA entre os textos. Forte evidência de plágio direto ou cópia."
+        cor = Cores.VERMELHO
     else:
         mensagem = "Erro. Porcentagem de similaridade está fora da faixa de 0 a 100%."
+        cor = Cores.RESET
         
-    return mensagem
+    return mensagem, cor
     
 def verificar_plagio(vocabulario):
     vetor_frequencias_texto1 = []
@@ -217,15 +255,19 @@ def verificar_plagio(vocabulario):
     # Compara o texto 1 (original) com o texto 3 (alternativo)
     porcentagem_plagio_texto1_texto3 = calcular_similaridade_cossenos(vetor_frequencias_texto1, vetor_frequencias_texto3) * 100
 
-    print("Comparação entre Texto 1 e Texto 2:")
-    print(f"- Porcentagem de similaridade: {porcentagem_plagio_texto1_texto2:.2f}%")
-    print(f"- Análise: {niveis_plagio(porcentagem_plagio_texto1_texto2)}\n")
+    # Função auxiliar para imprimir bonitinho
+    def imprimir_resultado(titulo, porcentagem):
+        mensagem, cor = niveis_plagio(porcentagem)
+        print(f"{Cores.BOLD}{titulo}{Cores.RESET}")
+        # AQUI ESTÁ A MÁGICA: A porcentagem é colorida com a variável 'cor'
+        print(f"- Similaridade: {cor}{porcentagem:.2f}%{Cores.RESET}")
+        print(f"- Análise: {mensagem}\n")
 
-    print("------------------------------------------\n")
-
-    print("Comparação entre Texto 1 e Texto 3:")
-    print(f"- Porcentagem de similaridade: {porcentagem_plagio_texto1_texto3:.2f}%")
-    print(f"- Análise: {niveis_plagio(porcentagem_plagio_texto1_texto3)}\n")
+    print("-" * 50)
+    imprimir_resultado("Comparação: Texto 1 (Original) vs Texto 2", porcentagem_plagio_texto1_texto2)
+    print("-" * 50)
+    imprimir_resultado("Comparação: Texto 1 (Original) vs Texto 3", porcentagem_plagio_texto1_texto3)
+    print("-" * 50)
 
 def criar_vocabulario(top5_texto1, top5_texto2, top5_texto3):
     # Cria o vocabulário com a combinação das principais palavras encontradas e a frequência delas em cada um dos textos
@@ -250,16 +292,14 @@ def criar_vocabulario(top5_texto1, top5_texto2, top5_texto3):
 
 if __name__ == "__main__":
 
-    print("\n==========================================")
-    print("        SISTEMA DE DETECÇÃO DE PLÁGIO")
-    print("==========================================\n")
+    limpar_tela()
+    imprimir_cabecalho("SISTEMA DE DETECÇÃO DE PLÁGIO")
 
-    print("Instruções:")
-    print("- Deverão ser fornecidos 3 textos. Exemplo:")
-    print("  - Texto 1: Original")
-    print("  - Texto 2: Possível plágio")
-    print("  - Texto 3: Texto alternativo")
-    print("- Ao final, será indicada a correspondência entre os textos 1 e 2 e a correspondência dos textos 1 e 3, indicando um possível plágio.\n")
+    print(f"{Cores.BOLD}Instruções:{Cores.RESET}")
+    print("- Forneça 3 textos para análise comparativa.")
+    print("- O sistema indicará o percentual de semelhança (Cosseno).")
+    print("\nPressione Enter para começar...")
+    input()
 
     # Solicita o modo como os textos serão informados
     opcao = opcoes_entrada_texto()
@@ -269,18 +309,13 @@ if __name__ == "__main__":
     texto2 = solicitar_texto("segundo", opcao)
     texto3 = solicitar_texto("terceiro", opcao)
     
-    print("\n==========================================")
-    print("        TEXTOS ")
-    print("==========================================")
-        # Exibe os textos
-    print(f"\n- Texto 1:\n{texto1}")
-    print(f"\n- Texto 2:\n{texto2}")
-    print(f"\n- Texto 3:\n{texto3}")
+    imprimir_cabecalho("TEXTOS CARREGADOS")
+    # Exibe os textos
+    print(f"{Cores.AZUL}Texto 1:{Cores.RESET} {texto1[:100]}...")
+    print(f"{Cores.AZUL}Texto 2:{Cores.RESET} {texto2[:100]}...")
+    print(f"{Cores.AZUL}Texto 3:{Cores.RESET} {texto3[:100]}...")
 
-    print("\n==========================================")
-    print("        PRINCIPAIS PALAVRAS")
-    print("==========================================\n")
-
+    imprimir_cabecalho("PRINCIPAIS PALAVRAS (TF-IDF)")
     # Calcula a frequência das palavras em cada texto
     dicionario_1 = calcular_tf(texto1)
     dicionario_2 = calcular_tf(texto2)
@@ -289,22 +324,17 @@ if __name__ == "__main__":
     # Aplica o TD-IDF e filtra as 5 palavras mais relevantes em cada texto
     top5_tf_idf_texto1, top5_tf_idf_texto2, top5_tf_idf_texto3 = aplicar_tdidf_e_filtrar_top5(dicionario_1, dicionario_2, dicionario_3)
 
-
     # Exibe as palavras mais frequentes em cada texto
     exibir_top5_palavras(top5_tf_idf_texto1, 1)
     exibir_top5_palavras(top5_tf_idf_texto2, 2)
     exibir_top5_palavras(top5_tf_idf_texto3, 3)
 
-    print("\n==========================================")
-    print("        RESULTADO DA ANÁLISE ")
-    print("==========================================\n")
-
+    imprimir_cabecalho("RESULTADO DA ANÁLISE")
+    
     # Cria o vocabulario com a combinação das principais palavras encontradas e a frequência delas em cada um dos textos
     vocabulario = criar_vocabulario(top5_tf_idf_texto1, top5_tf_idf_texto2, top5_tf_idf_texto3)
 
     # Chama as funções responsáveis pelos cálculos e realiza a análise de similaridade dos textos1  
     verificar_plagio(vocabulario)
 
-    print("==========================================")
-    print("             FIM DA EXECUÇÃO ")
-    print("==========================================\n")
+    print(f"\n{Cores.VERDE}Análise concluída com sucesso!{Cores.RESET}\n")
