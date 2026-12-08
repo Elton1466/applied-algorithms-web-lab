@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  lint-and-test:
+    name: Python 3.12 Ruff & Pytest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install package & dev tools
+        run: |
+          pip install --upgrade pip
+          pip install -e . pytest ruff
+          python -m nltk.downloader stopwords
+
+      - name: Run Ruff linter
+        run: ruff check src tests
+
+      - name: Run Pytest suite
+        run: pytest
+
+      - name: Smoke-test CLI on example files
+        run: plagiarism-detector --files examples/doc_original.txt examples/doc_paraphrased.txt examples/doc_unrelated.txt --lang english
+
+  docker-build:
+    name: Docker Build Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Build Docker image
+        run: docker build -t tfidf-plagiarism-detector:ci .

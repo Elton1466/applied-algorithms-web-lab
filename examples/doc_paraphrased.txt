@@ -1,0 +1,2 @@
+In a vector space model, linear algebra encodes documents into high-dimensional numeric vectors.
+Using TF-IDF term weights together with the cosine of the angle between vectors allows measuring lexical and semantic similarity accurately.
