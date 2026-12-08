@@ -6,7 +6,7 @@
 
 [🇺🇸 English](#-english) · [🇧🇷 Português](#-português)
 
-[![CI](https://img.shields.io/github/actions/workflow/status/Elton1466/tfidf-plagiarism-detector/ci.yml?style=flat-square&label=CI)](https://github.com/Elton1466/tfidf-plagiarism-detector/actions)
+[![CI](https://img.shields.io/github/actions/workflow/status/Elton1466/applied-algorithms-web-lab/ci.yml?style=flat-square&label=CI)](https://github.com/Elton1466/applied-algorithms-web-lab/actions)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Serverless-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React 18](https://img.shields.io/badge/React-18_%2B_Tailwind-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
@@ -62,8 +62,8 @@ $$F(i) = (C_{\max} - C(i)) + \varepsilon \qquad \text{(Window Translation)}, \qq
 
 #### Option 1 — Docker Compose
 ```bash
-git clone https://github.com/Elton1466/tfidf-plagiarism-detector.git
-cd tfidf-plagiarism-detector
+git clone https://github.com/Elton1466/applied-algorithms-web-lab.git
+cd applied-algorithms-web-lab
 docker compose up --build
 ```
 - **Web App:** `http://localhost:5173`
