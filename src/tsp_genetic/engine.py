@@ -9,11 +9,11 @@ Introdução à Otimização Combinatória (SPOINOC — IFSP):
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import math
 import random
 import statistics
 import time
-from typing import Sequence
 
 from .models import City, FitnessMethod, GAConfig, GenerationSnapshot, SelectionMethod, TSPResult
 
@@ -61,6 +61,9 @@ def compute_fitness(
     if method == "translacao":
         return raw_fitness
 
+    if c_mult <= 1.0:
+        raise ValueError(f"scaling_multiplier (c_mult) must be > 1.0, got {c_mult}")
+
     f_min = min(raw_fitness)
     f_max = max(raw_fitness)
     f_med = sum(raw_fitness) / len(raw_fitness)
@@ -93,7 +96,7 @@ def select_parent(
     rng: random.Random | None = None,
 ) -> list[int]:
     """Select one parent individual using Roulette Wheel or K-way Tournament selection."""
-    gen = rng or random
+    gen = rng if rng is not None else random.Random()
     pop_size = len(population)
 
     if method == "torneio":
@@ -102,7 +105,6 @@ def select_parent(
         best_idx = max(competitors, key=lambda idx: fitnesses[idx])
         return population[best_idx]
 
-    # Roulette wheel via cumulative weights
     chosen = gen.choices(population, cum_weights=cumulative_weights, k=1)[0]
     return chosen
 
@@ -117,7 +119,7 @@ def one_point_order_crossover(
     if n <= 2:
         return list(parent_a), list(parent_b)
 
-    gen = rng or random
+    gen = rng if rng is not None else random.Random()
     cut = gen.randint(1, n - 1)
 
     prefix_a = list(parent_a[:cut])
@@ -140,7 +142,7 @@ def mutate_swap(
     n = len(route)
     if n < 2 or mutation_rate <= 0.0:
         return route
-    gen = rng or random
+    gen = rng if rng is not None else random.Random()
     if gen.random() < mutation_rate:
         i, j = gen.sample(range(n), 2)
         route[i], route[j] = route[j], route[i]
@@ -156,10 +158,45 @@ def _cumulative_weights(fitnesses: Sequence[float]) -> list[float]:
     return cum
 
 
+def _trim_keyframes(
+    history: list[GenerationSnapshot],
+    max_keyframes: int,
+) -> list[GenerationSnapshot]:
+    """Downsample history to at most ``max_keyframes`` while keeping first, best, and last frames."""
+    if len(history) <= max_keyframes:
+        return history
+
+    last_idx = len(history) - 1
+    best_idx = min(range(len(history)), key=lambda i: history[i].best_distance)
+    required = {0, best_idx, last_idx}
+
+    if max_keyframes <= len(required):
+        return [history[i] for i in sorted(required)[:max_keyframes]]
+
+    keep = set(required)
+    step = last_idx / (max_keyframes - 1)
+    for k in range(max_keyframes):
+        if len(keep) >= max_keyframes:
+            break
+        keep.add(round(k * step))
+
+    # Fill any remaining slots evenly if rounding collided with required indices
+    idx = 1
+    while len(keep) < max_keyframes and idx < last_idx:
+        keep.add(idx)
+        idx += 1
+
+    return [history[i] for i in sorted(keep)]
+
+
 def solve_tsp(cities: Sequence[City], config: GAConfig | None = None) -> TSPResult:
     """Run the Genetic Algorithm on the provided cities and return keyframed evolution history."""
     if len(cities) < 3:
         raise ValueError("Provide at least 3 cities to solve the Traveling Salesman Problem.")
+
+    for city in cities:
+        if not (math.isfinite(city.x) and math.isfinite(city.y)):
+            raise ValueError(f"City {city.label!r} contains non-finite coordinates.")
 
     cfg = config or GAConfig()
     if cfg.population_size < 4:
@@ -168,6 +205,12 @@ def solve_tsp(cities: Sequence[City], config: GAConfig | None = None) -> TSPResu
         raise ValueError("generations must be at least 1.")
     if not (0.0 <= cfg.mutation_rate <= 1.0):
         raise ValueError("mutation_rate must be between 0.0 and 1.0.")
+    if cfg.tournament_k < 2:
+        raise ValueError("tournament_k must be at least 2.")
+    if cfg.scaling_multiplier <= 1.0:
+        raise ValueError("scaling_multiplier must be greater than 1.0.")
+    if cfg.max_keyframes < 2:
+        raise ValueError("max_keyframes must be at least 2.")
 
     start_time = time.perf_counter()
     rng = random.Random(cfg.seed)
@@ -239,7 +282,10 @@ def solve_tsp(cities: Sequence[City], config: GAConfig | None = None) -> TSPResu
                 )
             )
 
-        # Reproduce next generation
+        # Avoid computing a discarded child generation after the final generation snapshot
+        if gen_idx == cfg.generations - 1:
+            break
+
         children: list[list[int]] = []
         while len(children) < cfg.population_size:
             p1 = select_parent(
@@ -279,15 +325,7 @@ def solve_tsp(cities: Sequence[City], config: GAConfig | None = None) -> TSPResu
             population = [combined_pop[i] for i in ranked_indices]
             costs = [combined_costs[i] for i in ranked_indices]
 
-    # Trim excess keyframes evenly while preserving first, best, and last frames
-    if len(history) > cfg.max_keyframes:
-        keep_indices = {0, len(history) - 1}
-        best_frame_idx = min(range(len(history)), key=lambda i: history[i].best_distance)
-        keep_indices.add(best_frame_idx)
-        step = (len(history) - 1) / (cfg.max_keyframes - 1)
-        for k in range(cfg.max_keyframes):
-            keep_indices.add(round(k * step))
-        history = [history[i] for i in sorted(keep_indices)]
+    history = _trim_keyframes(history, cfg.max_keyframes)
 
     elapsed_ms = (time.perf_counter() - start_time) * 1000.0
     improvement_pct = (

@@ -1,4 +1,4 @@
-"""Benchmark TSP city datasets (including original IFSP SPOINOC CSVs) and CSV parser."""
+"""Benchmark TSP city datasets (including original IFSP SPOINOC CSVs) and safe CSV parser."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ import math
 from typing import Any
 
 from .models import City
+
+MAX_CSV_CITIES = 60
 
 EXEMPLO_1_CITIES: list[City] = [
     City(1, "C1", 1.0, 1.0),
@@ -74,8 +76,8 @@ def get_presets() -> list[dict[str, Any]]:
     return [
         {
             "id": "exemplo1",
-            "name": "Exemplo 1 · IFSP (10 cidades)",
-            "description": "Instância oficial da disciplina Introdução à Otimização Combinatória (exemplo1.csv).",
+            "name": "IFSP Example 1 (10 cities)",
+            "description": "Official Combinatorial Optimization benchmark (exemplo1.csv).",
             "cities": [
                 {"id": c.id, "label": c.label, "x": c.x, "y": c.y}
                 for c in EXEMPLO_1_CITIES
@@ -83,8 +85,8 @@ def get_presets() -> list[dict[str, Any]]:
         },
         {
             "id": "exemplo2",
-            "name": "Exemplo 2 · IFSP (10 cidades)",
-            "description": "Instância oficial com coordenadas decimais agrupadas (exemplo2.csv).",
+            "name": "IFSP Example 2 (10 cities)",
+            "description": "Clustered decimal-coordinate benchmark (exemplo2.csv).",
             "cities": [
                 {"id": c.id, "label": c.label, "x": c.x, "y": c.y}
                 for c in EXEMPLO_2_CITIES
@@ -92,8 +94,8 @@ def get_presets() -> list[dict[str, Any]]:
         },
         {
             "id": "circle_16",
-            "name": "Círculo Geométrico (16 cidades)",
-            "description": "Benchmark com ótimo global conhecido (perímetro circular perfeito) para validar convergência.",
+            "name": "Geometric Circle (16 cities)",
+            "description": "Known global optimum perimeter benchmark for convergence validation.",
             "cities": [
                 {"id": c.id, "label": c.label, "x": c.x, "y": c.y}
                 for c in circle_cities
@@ -101,8 +103,8 @@ def get_presets() -> list[dict[str, Any]]:
         },
         {
             "id": "clusters_18",
-            "name": "3 Clusters Logísticos (18 cidades)",
-            "description": "Cenário de roteirização com 3 polos regionais para testar escape de ótimos locais.",
+            "name": "3 Logistics Clusters (18 cities)",
+            "description": "Multi-cluster routing scenario testing escape from local optima.",
             "cities": [
                 {"id": c.id, "label": c.label, "x": c.x, "y": c.y}
                 for c in CLUSTER_18_CITIES
@@ -111,28 +113,49 @@ def get_presets() -> list[dict[str, Any]]:
     ]
 
 
-def parse_cities_csv(csv_text: str) -> list[City]:
-    """Parse city coordinates from CSV text (supports columns cidade,x,y and comma decimals)."""
+def parse_cities_csv(csv_text: str, *, max_cities: int = MAX_CSV_CITIES) -> list[City]:
+    """Parse finite city coordinates from CSV text (supports cidade,x,y and comma decimals)."""
     reader = csv.DictReader(io.StringIO(csv_text.strip()))
     if not reader.fieldnames:
-        raise ValueError("CSV vazio ou sem cabeçalho (esperado: cidade,x,y).")
+        raise ValueError("CSV is empty or missing a header row (expected: cidade,x,y).")
 
-    normalized_fields = {f.strip().lower(): f for f in reader.fieldnames}
+    normalized_fields = {f.strip().lower(): f for f in reader.fieldnames if f is not None}
     if "x" not in normalized_fields or "y" not in normalized_fields:
-        raise ValueError("CSV deve conter as colunas 'x' e 'y' (opcionalmente 'cidade').")
+        raise ValueError("CSV must contain 'x' and 'y' columns (optionally 'cidade' or 'city').")
 
     x_col = normalized_fields["x"]
     y_col = normalized_fields["y"]
     city_col = normalized_fields.get("cidade") or normalized_fields.get("city") or normalized_fields.get("id")
 
     cities: list[City] = []
-    for idx, row in enumerate(reader, start=1):
-        raw_x = str(row[x_col]).strip().replace(",", ".")
-        raw_y = str(row[y_col]).strip().replace(",", ".")
+    for row_num, row in enumerate(reader, start=2):
+        raw_x_val = row.get(x_col)
+        raw_y_val = row.get(y_col)
+        if raw_x_val is None or raw_y_val is None:
+            raise ValueError(f"Row {row_num} is missing coordinate values.")
+
+        raw_x = str(raw_x_val).strip().replace(",", ".")
+        raw_y = str(raw_y_val).strip().replace(",", ".")
+        if not raw_x and not raw_y:
+            continue
+
+        try:
+            x = float(raw_x)
+            y = float(raw_y)
+        except ValueError as exc:
+            raise ValueError(f"Row {row_num} contains non-numeric coordinates: ({raw_x!r}, {raw_y!r}).") from exc
+
+        if not (math.isfinite(x) and math.isfinite(y)):
+            raise ValueError(f"Row {row_num} contains non-finite coordinates (NaN/Infinity).")
+
+        idx = len(cities) + 1
+        if idx > max_cities:
+            raise ValueError(f"CSV exceeds maximum supported limit of {max_cities} cities.")
+
         raw_id = str(row[city_col]).strip() if city_col and row.get(city_col) else str(idx)
-        label = raw_id if raw_id.upper().startswith("C") else f"C{raw_id}"
-        cities.append(City(id=idx, label=label, x=float(raw_x), y=float(raw_y)))
+        label = (raw_id if raw_id.upper().startswith("C") else f"C{raw_id}")[:32]
+        cities.append(City(id=idx, label=label, x=x, y=y))
 
     if len(cities) < 3:
-        raise ValueError("O arquivo CSV precisa conter ao menos 3 cidades.")
+        raise ValueError("CSV must contain at least 3 cities.")
     return cities

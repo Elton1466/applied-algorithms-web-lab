@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 import math
-from typing import Sequence
 
 from .preprocessing import tokenize
 from .similarity import SimilarityAssessment, classify_similarity, cosine_similarity
@@ -22,6 +22,7 @@ class PairComparison:
 @dataclass(frozen=True)
 class AnalysisReport:
     vocabulary: list[str]
+    tfidf_dicts: list[dict[str, float]]
     top_terms_per_doc: list[dict[str, float]]
     vectors: list[list[float]]
     comparisons: list[PairComparison]
@@ -45,6 +46,8 @@ def build_tfidf_vectors(
     terms across all documents retain positive weight (crucial for 2-doc identical tests).
     When `smooth_idf=False`, IDF = log10(N / df).
     """
+    if top_k is not None and top_k < 1:
+        raise ValueError(f"top_k must be >= 1 when specified, got {top_k}")
     if not documents:
         return [], [], []
 
@@ -116,6 +119,7 @@ def analyze_documents(
     ]
     return AnalysisReport(
         vocabulary=vocabulary,
+        tfidf_dicts=tfidf_dicts,
         top_terms_per_doc=top_terms,
         vectors=vectors,
         comparisons=comparisons,

@@ -5,14 +5,17 @@ from __future__ import annotations
 from dataclasses import asdict
 import math
 import os
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
-from plagiarism_detector.vectorizer import analyze_documents, build_tfidf_vectors
+from plagiarism_detector.presets import PLAGIARISM_PRESETS
+from plagiarism_detector.vectorizer import analyze_documents
 from tsp_genetic import City, GAConfig, get_presets, parse_cities_csv, solve_tsp
+
+MAX_TSP_EVALUATION_BUDGET = 150_000
 
 app = FastAPI(
     title="AlgoLab API — TF-IDF Plagiarism & TSP Genetic Studio",
@@ -20,7 +23,7 @@ app = FastAPI(
         "Applied Algorithms & Computational Intelligence API combining a from-scratch "
         "TF-IDF Vector Space Model plagiarism detector and a Genetic Algorithm TSP solver."
     ),
-    version="2.0.0",
+    version="2.1.0",
 )
 
 _raw_origins = os.getenv("ALLOWED_ORIGINS", "*").strip()
@@ -40,11 +43,32 @@ app.add_middleware(
 
 
 # ---------------------------------------------------------------------------
-# Plagiarism Schemas & Presets
+# Request & Response Schemas
 # ---------------------------------------------------------------------------
+class ApiRootResponse(BaseModel):
+    status: str
+    app: str
+    version: str
+    endpoints: dict[str, str]
+
+
+class HealthResponse(BaseModel):
+    status: str
+    version: str
+    modules: list[str]
+
+
 class DocumentInput(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     text: str = Field(..., min_length=1, max_length=50000)
+
+    @field_validator("name", "text")
+    @classmethod
+    def must_not_be_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Field must not be blank or whitespace-only.")
+        return stripped
 
 
 class PlagiarismRequest(BaseModel):
@@ -54,80 +78,81 @@ class PlagiarismRequest(BaseModel):
     smooth_idf: bool = True
 
 
-PLAGIARISM_PRESETS = [
-    {
-        "id": "pt_academic",
-        "name": "Benchmark Acadêmico (Português)",
-        "language": "portuguese",
-        "documents": [
-            {
-                "name": "Texto Base (Original)",
-                "text": (
-                    "O detector de plágio utiliza o modelo de espaço vetorial com ponderação TF-IDF "
-                    "e similaridade de cossenos para medir a proximidade semântica entre documentos "
-                    "acadêmicos. A remoção de stopwords e a normalização de acentos melhoram a "
-                    "precisão matemática da comparação vetorial."
-                ),
-            },
-            {
-                "name": "Paráfrase Suspeita",
-                "text": (
-                    "Um sistema detector de plágio aplica o modelo de espaço vetorial com pesos TF-IDF "
-                    "e cálculo de similaridade de cossenos para avaliar a proximidade entre documentos "
-                    "acadêmicos, usando normalização de acentos e filtro de stopwords na comparação."
-                ),
-            },
-            {
-                "name": "Documento Independente",
-                "text": (
-                    "A previsão meteorológica para o litoral paulista indica ventos moderados vindos "
-                    "do oceano, aumento gradual da nebulosidade ao entardecer e temperaturas amenas "
-                    "durante todo o final de semana."
-                ),
-            },
-        ],
-    },
-    {
-        "id": "en_algorithms",
-        "name": "Algorithms Benchmark (English)",
-        "language": "english",
-        "documents": [
-            {
-                "name": "Reference Paper",
-                "text": (
-                    "Information retrieval systems represent text documents as weighted vectors using "
-                    "term frequency and inverse document frequency. Cosine similarity computes the angle "
-                    "between document vectors to estimate lexical overlap independently of document length."
-                ),
-            },
-            {
-                "name": "Heavy Overlap Draft",
-                "text": (
-                    "Modern information retrieval systems encode text documents into weighted vectors "
-                    "through term frequency and inverse document frequency, using cosine similarity "
-                    "to compute the angle and measure lexical overlap regardless of document length."
-                ),
-            },
-            {
-                "name": "Unrelated Essay",
-                "text": (
-                    "Sourdough bread fermentation relies on wild yeast and lactic acid bacteria working "
-                    "slowly at cool ambient temperatures to build gluten strength, aroma, and crisp crust."
-                ),
-            },
-        ],
-    },
-]
+class PlagiarismPresetItem(BaseModel):
+    id: str
+    name: str
+    language: Literal["portuguese", "english"]
+    documents: list[DocumentInput]
 
 
-# ---------------------------------------------------------------------------
-# TSP Schemas
-# ---------------------------------------------------------------------------
+class PlagiarismPresetsResponse(BaseModel):
+    presets: list[PlagiarismPresetItem]
+
+
+class TermWeight(BaseModel):
+    term: str
+    weight: float
+
+
+class DocumentSummary(BaseModel):
+    index: int
+    name: str
+    unique_terms: int
+    top_terms: list[TermWeight]
+
+
+class SharedTermWeight(BaseModel):
+    term: str
+    base_weight: float
+    candidate_weight: float
+    combined_weight: float
+
+
+class ComparisonResponse(BaseModel):
+    doc_a_index: int
+    doc_b_index: int
+    doc_a_name: str
+    doc_b_name: str
+    similarity: float
+    percentage: float
+    angle_degrees: float
+    level: str
+    description: str
+    shared_terms: list[SharedTermWeight]
+
+
+class PlagiarismAnalyzeResponse(BaseModel):
+    language: Literal["portuguese", "english"]
+    smooth_idf: bool
+    vocabulary_size: int
+    documents: list[DocumentSummary]
+    comparisons: list[ComparisonResponse]
+
+
 class CityInput(BaseModel):
     id: int = Field(..., ge=1)
     label: str = Field(..., min_length=1, max_length=32)
-    x: float
-    y: float
+    x: float = Field(..., allow_inf_nan=False)
+    y: float = Field(..., allow_inf_nan=False)
+
+
+class TSPPresetItem(BaseModel):
+    id: str
+    name: str
+    description: str
+    cities: list[CityInput]
+
+
+class TSPPresetsResponse(BaseModel):
+    presets: list[TSPPresetItem]
+
+
+class TSPCsvParseRequest(BaseModel):
+    csv_text: str = Field(..., min_length=5, max_length=50000)
+
+
+class TSPCsvParseResponse(BaseModel):
+    cities: list[CityInput]
 
 
 class TSPSolveRequest(BaseModel):
@@ -139,22 +164,58 @@ class TSPSolveRequest(BaseModel):
     selection_method: Literal["roleta", "torneio"] = "torneio"
     replacement_method: Literal["pais", "menos_aptos"] = "menos_aptos"
     tournament_k: int = Field(default=3, ge=2, le=10)
+    scaling_multiplier: float = Field(default=1.5, gt=1.0, le=5.0)
     seed: int | None = None
 
+    @model_validator(mode="after")
+    def validate_constraints(self) -> TSPSolveRequest:
+        city_ids = [c.id for c in self.cities]
+        if len(city_ids) != len(set(city_ids)):
+            raise ValueError("City IDs must be unique.")
 
-class TSPCsvParseRequest(BaseModel):
-    csv_text: str = Field(..., min_length=5, max_length=50000)
+        budget = self.population_size * self.generations
+        if budget > MAX_TSP_EVALUATION_BUDGET:
+            raise ValueError(
+                f"Evaluation budget (population_size * generations = {budget}) "
+                f"exceeds serverless limit of {MAX_TSP_EVALUATION_BUDGET}."
+            )
+        return self
+
+
+class GenerationSnapshotResponse(BaseModel):
+    generation: int
+    best_distance: float
+    mean_distance: float
+    worst_distance: float
+    std_dev: float
+    max_fitness: float
+    best_route: list[int]
+
+
+class TSPSolveResponse(BaseModel):
+    cities: list[CityInput]
+    initial_route: list[int]
+    best_route: list[int]
+    initial_distance: float
+    best_distance: float
+    best_generation: int
+    improvement_pct: float
+    elapsed_ms: float
+    total_generations: int
+    config: dict[str, Any]
+    history: list[GenerationSnapshotResponse]
 
 
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
-@app.get("/")
-@app.get("/api")
-def api_root():
+@app.get("/", response_model=ApiRootResponse)
+@app.get("/api", response_model=ApiRootResponse)
+def api_root() -> dict[str, Any]:
     return {
         "status": "online",
         "app": "AlgoLab API — TF-IDF Plagiarism & TSP Genetic Studio",
+        "version": app.version,
         "endpoints": {
             "health": "/api/health",
             "plagiarism_presets": "/api/plagiarism/presets",
@@ -166,21 +227,22 @@ def api_root():
     }
 
 
-@app.get("/api/health")
-def health_check():
+@app.get("/api/health", response_model=HealthResponse)
+def health_check() -> dict[str, Any]:
     return {
         "status": "ok",
+        "version": app.version,
         "modules": ["tfidf-plagiarism-detector", "tsp-genetic-optimizer"],
     }
 
 
-@app.get("/api/plagiarism/presets")
-def plagiarism_presets():
+@app.get("/api/plagiarism/presets", response_model=PlagiarismPresetsResponse)
+def plagiarism_presets() -> dict[str, Any]:
     return {"presets": PLAGIARISM_PRESETS}
 
 
-@app.post("/api/plagiarism/analyze")
-def plagiarism_analyze(payload: PlagiarismRequest):
+@app.post("/api/plagiarism/analyze", response_model=PlagiarismAnalyzeResponse)
+def plagiarism_analyze(payload: PlagiarismRequest) -> dict[str, Any]:
     raw_texts = [doc.text for doc in payload.documents]
     report = analyze_documents(
         raw_texts,
@@ -188,29 +250,29 @@ def plagiarism_analyze(payload: PlagiarismRequest):
         top_k=payload.top_k,
         smooth_idf=payload.smooth_idf,
     )
-    _, full_tfidf_dicts, _ = build_tfidf_vectors(
-        raw_texts,
-        language=payload.language,
-        top_k=payload.top_k,
-        smooth_idf=payload.smooth_idf,
-    )
+    full_tfidf_dicts = report.tfidf_dicts
 
     base_weights = full_tfidf_dicts[0] if full_tfidf_dicts else {}
-    comparisons = []
+    comparisons: list[dict[str, Any]] = []
     for comp in report.comparisons:
         cand_weights = full_tfidf_dicts[comp.doc_b_index]
-        shared = sorted(
-            (
-                {
-                    "term": term,
-                    "base_weight": round(base_weights[term], 4),
-                    "candidate_weight": round(cand_weights[term], 4),
-                    "combined_weight": round(base_weights[term] + cand_weights[term], 4),
-                }
-                for term in base_weights.keys() & cand_weights.keys()
-            ),
-            key=lambda item: (-item["combined_weight"], item["term"]),
-        )[:15]
+        shared_candidates: list[tuple[float, str, dict[str, Any]]] = []
+        for term in base_weights.keys() & cand_weights.keys():
+            combined = round(base_weights[term] + cand_weights[term], 4)
+            shared_candidates.append(
+                (
+                    combined,
+                    term,
+                    {
+                        "term": term,
+                        "base_weight": round(base_weights[term], 4),
+                        "candidate_weight": round(cand_weights[term], 4),
+                        "combined_weight": combined,
+                    },
+                )
+            )
+        shared_candidates.sort(key=lambda entry: (-entry[0], entry[1]))
+        shared = [entry[2] for entry in shared_candidates[:15]]
 
         clamped_sim = max(0.0, min(1.0, comp.similarity))
         angle_degrees = round(math.degrees(math.acos(clamped_sim)), 2)
@@ -255,13 +317,13 @@ def plagiarism_analyze(payload: PlagiarismRequest):
     }
 
 
-@app.get("/api/tsp/presets")
-def tsp_presets():
+@app.get("/api/tsp/presets", response_model=TSPPresetsResponse)
+def tsp_presets() -> dict[str, Any]:
     return {"presets": get_presets()}
 
 
-@app.post("/api/tsp/parse-csv")
-def tsp_parse_csv(payload: TSPCsvParseRequest):
+@app.post("/api/tsp/parse-csv", response_model=TSPCsvParseResponse)
+def tsp_parse_csv(payload: TSPCsvParseRequest) -> dict[str, Any]:
     try:
         cities = parse_cities_csv(payload.csv_text)
     except ValueError as exc:
@@ -270,8 +332,8 @@ def tsp_parse_csv(payload: TSPCsvParseRequest):
     return {"cities": [asdict(city) for city in cities]}
 
 
-@app.post("/api/tsp/solve")
-def tsp_solve(payload: TSPSolveRequest):
+@app.post("/api/tsp/solve", response_model=TSPSolveResponse)
+def tsp_solve(payload: TSPSolveRequest) -> dict[str, Any]:
     cities = [City(id=c.id, label=c.label, x=c.x, y=c.y) for c in payload.cities]
     config = GAConfig(
         population_size=payload.population_size,
@@ -281,6 +343,7 @@ def tsp_solve(payload: TSPSolveRequest):
         selection_method=payload.selection_method,
         replacement_method=payload.replacement_method,
         tournament_k=payload.tournament_k,
+        scaling_multiplier=payload.scaling_multiplier,
         seed=payload.seed,
     )
     try:

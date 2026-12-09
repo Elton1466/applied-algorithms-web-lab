@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 import math
-from typing import Sequence
 
 
 @dataclass(frozen=True)
@@ -15,8 +15,12 @@ class SimilarityAssessment:
 
 
 def dot_product(vector_a: Sequence[float], vector_b: Sequence[float]) -> float:
-    """Compute the inner (dot) product A . B manually."""
-    return sum(a * b for a, b in zip(vector_a, vector_b))
+    """Compute the inner (dot) product A . B manually, rejecting mismatched dimensions."""
+    if len(vector_a) != len(vector_b):
+        raise ValueError(
+            f"Vector dimension mismatch: len(vector_a)={len(vector_a)}, len(vector_b)={len(vector_b)}"
+        )
+    return sum(a * b for a, b in zip(vector_a, vector_b, strict=True))
 
 
 def euclidean_norm(vector: Sequence[float]) -> float:
@@ -26,6 +30,10 @@ def euclidean_norm(vector: Sequence[float]) -> float:
 
 def cosine_similarity(vector_a: Sequence[float], vector_b: Sequence[float]) -> float:
     """Compute cosine similarity (A . B) / (||A|| * ||B||) clamped to [0.0, 1.0]."""
+    if len(vector_a) != len(vector_b):
+        raise ValueError(
+            f"Vector dimension mismatch: len(vector_a)={len(vector_a)}, len(vector_b)={len(vector_b)}"
+        )
     norm_a = euclidean_norm(vector_a)
     norm_b = euclidean_norm(vector_b)
     if norm_a == 0.0 or norm_b == 0.0:

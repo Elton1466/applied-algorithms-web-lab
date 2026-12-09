@@ -1,7 +1,7 @@
 """Vercel Serverless ASGI entrypoint exposing the unified FastAPI app."""
 
-import sys
 from pathlib import Path
+import sys
 
 SRC_DIR = Path(__file__).resolve().parent.parent / "src"
 if str(SRC_DIR) not in sys.path:

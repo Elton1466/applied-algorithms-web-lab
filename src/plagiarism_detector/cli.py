@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 import json
 from pathlib import Path
-from typing import Sequence
 
 from .vectorizer import analyze_documents
 
@@ -89,7 +89,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "vocabulary_size": len(report.vocabulary),
             "top_terms": [
                 {"document": label, "terms": terms}
-                for label, terms in zip(labels, report.top_terms_per_doc)
+                for label, terms in zip(labels, report.top_terms_per_doc, strict=True)
             ],
             "comparisons": [
                 {
@@ -108,7 +108,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     print("=" * 60)
     print(f"{'TF-IDF COSINE SIMILARITY PLAGIARISM DETECTOR':^60}")
     print("=" * 60)
-    for label, terms in zip(labels, report.top_terms_per_doc):
+    for label, terms in zip(labels, report.top_terms_per_doc, strict=True):
         formatted = ", ".join(f"{k} ({v:.2f})" for k, v in terms.items())
         print(f"Top terms [{label}]: {formatted}")
 
