@@ -8,7 +8,7 @@ on:
 
 jobs:
   backend:
-    name: Backend Lint, Pytest & CLI (Python 3.12)
+    name: Backend Lint, Typecheck & Pytest (Python 3.12)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -29,14 +29,17 @@ jobs:
       - name: Run Ruff linter
         run: ruff check api src tests
 
-      - name: Run Pytest suite
-        run: pytest
+      - name: Run Mypy static type checker
+        run: mypy src api
+
+      - name: Run Pytest with coverage gate (>= 85%)
+        run: pytest --cov=src --cov-report=term-missing --cov-fail-under=85
 
       - name: Smoke-test CLI on example files
         run: plagiarism-detector --files examples/doc_original.txt examples/doc_paraphrased.txt examples/doc_unrelated.txt --lang english
 
   frontend:
-    name: Frontend Tests & Vite Build (Node 22)
+    name: Frontend Lint, Tests & Vite Build (Node 22)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -55,6 +58,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Run ESLint
+        run: npm run lint
+
       - name: Run unit tests
         run: npm test
 
@@ -62,15 +68,23 @@ jobs:
         run: npm run build
 
   docker-build:
-    name: Docker Build Verification
+    name: Docker Build & Non-Root Runtime Verification
     runs-on: ubuntu-latest
     needs: [backend, frontend]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Build backend Docker image
-        run: docker build -t algolab-backend:ci .
+      - name: Build backend & frontend Docker images
+        run: |
+          docker build -t algolab-backend:ci .
+          docker build -t algolab-frontend:ci ./frontend
 
-      - name: Build frontend Docker image
-        run: docker build -t algolab-frontend:ci ./frontend
+      - name: Verify non-root execution & backend health endpoint
+        run: |
+          docker run --rm --entrypoint id algolab-backend:ci | grep -q "uid=10001"
+          docker run --rm --entrypoint id algolab-frontend:ci | grep -q "uid=101"
+          docker run -d --name algolab-be -p 8000:8000 algolab-backend:ci
+          sleep 3
+          curl -fsS http://127.0.0.1:8000/api/health | grep -q '"status":"ok"'
+          docker rm -f algolab-be
