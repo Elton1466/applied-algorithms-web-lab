@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Navbar from './components/Navbar';
 import PlagiarismLab from './components/PlagiarismLab';
 import TspVisualizerLab from './components/TspVisualizerLab';
+import { TRANSLATIONS, safeReadStorage, safeWriteStorage } from './i18n/translations';
 import { checkHealth } from './services/api';
 
 function getInitialTab() {
@@ -10,20 +11,31 @@ function getInitialTab() {
   return tab === 'tsp' ? 'tsp' : 'plagiarism';
 }
 
+function getInitialLang() {
+  const stored = safeReadStorage('algolab-lang', '');
+  if (stored === 'en' || stored === 'pt') return stored;
+  return 'en';
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState(getInitialTab);
   const [apiOnline, setApiOnline] = useState(false);
-  const [theme, setTheme] = useState(() => {
-    if (typeof window === 'undefined') return 'dark';
-    return localStorage.getItem('algolab-theme') || 'dark';
-  });
+  const [lang, setLang] = useState(getInitialLang);
+  const [theme, setTheme] = useState(() => safeReadStorage('algolab-theme', 'dark'));
+
+  const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
 
   useEffect(() => {
     const root = document.documentElement;
     root.classList.remove('light', 'dark');
     root.classList.add(theme);
-    localStorage.setItem('algolab-theme', theme);
+    safeWriteStorage('algolab-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang === 'pt' ? 'pt-BR' : 'en';
+    safeWriteStorage('algolab-lang', lang);
+  }, [lang]);
 
   useEffect(() => {
     let mounted = true;
@@ -53,15 +65,22 @@ export default function App() {
         setActiveTab={handleTabChange}
         theme={theme}
         toggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+        lang={lang}
+        setLang={setLang}
         apiOnline={apiOnline}
+        t={t}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        {activeTab === 'plagiarism' ? <PlagiarismLab /> : <TspVisualizerLab />}
+        {activeTab === 'plagiarism' ? (
+          <PlagiarismLab lang={lang} t={t} />
+        ) : (
+          <TspVisualizerLab lang={lang} t={t} />
+        )}
       </main>
 
       <footer className="border-t border-slate-200/80 dark:border-slate-800/80 py-4 text-center text-xs text-slate-500 dark:text-slate-400">
-        AlgoLab · IFSP Campus São Paulo (SPOMVAL &amp; SPOINOC) · Mantido por{' '}
+        AlgoLab · IFSP Campus São Paulo (SPOMVAL &amp; SPOINOC) · {t.footerMaintained}{' '}
         <a
           href="https://portfolio-elton-araujo.vercel.app/"
           target="_blank"

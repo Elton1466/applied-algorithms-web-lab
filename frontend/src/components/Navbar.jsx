@@ -1,7 +1,16 @@
 import React from 'react';
 import { FileSearch, Route, Sun, Moon, Cpu } from 'lucide-react';
 
-export default function Navbar({ activeTab, setActiveTab, theme, toggleTheme, apiOnline }) {
+export default function Navbar({
+  activeTab,
+  setActiveTab,
+  theme,
+  toggleTheme,
+  lang,
+  setLang,
+  apiOnline,
+  t,
+}) {
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-[#0b1120]/85 backdrop-blur-md">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
@@ -15,7 +24,7 @@ export default function Navbar({ activeTab, setActiveTab, theme, toggleTheme, ap
               Algo<span className="text-indigo-500 dark:text-indigo-400">Lab</span>
             </span>
             <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block mt-0.5">
-              TF-IDF Plágio &amp; Algoritmo Genético TSP
+              {t.brandSubtitle}
             </span>
           </div>
         </div>
@@ -23,7 +32,7 @@ export default function Navbar({ activeTab, setActiveTab, theme, toggleTheme, ap
         {/* Center Tabs */}
         <nav
           className="flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
-          aria-label="Módulos do laboratório"
+          aria-label={t.navAria}
         >
           <button
             type="button"
@@ -35,7 +44,7 @@ export default function Navbar({ activeTab, setActiveTab, theme, toggleTheme, ap
             }`}
           >
             <FileSearch className="w-4 h-4" />
-            <span>Detector de Plágio</span>
+            <span>{t.tabPlagiarism}</span>
           </button>
 
           <button
@@ -48,32 +57,57 @@ export default function Navbar({ activeTab, setActiveTab, theme, toggleTheme, ap
             }`}
           >
             <Route className="w-4 h-4" />
-            <span>Otimizador TSP (AG)</span>
+            <span>{t.tabTsp}</span>
           </button>
         </nav>
 
-        {/* Right Status & Theme */}
+        {/* Right Status, Language & Theme */}
         <div className="flex items-center gap-2 shrink-0">
           <div
             className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400"
-            title={apiOnline ? 'API Python FastAPI operacional' : 'Verificando conexão com API...'}
+            title={apiOnline ? t.apiOnlineTitle : t.apiConnectingTitle}
           >
             <span
               className={`w-2 h-2 rounded-full ${
                 apiOnline ? 'bg-emerald-500' : 'bg-amber-400 animate-pulse'
               }`}
             />
-            <span>{apiOnline ? 'API Online' : 'Conectando'}</span>
+            <span>{apiOnline ? t.apiOnline : t.apiConnecting}</span>
+          </div>
+
+          <div
+            className="flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold"
+            role="group"
+            aria-label="Language switcher"
+          >
+            {['en', 'pt'].map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => setLang(code)}
+                className={`px-2 py-1 rounded-lg uppercase transition-colors ${
+                  lang === code
+                    ? 'bg-white dark:bg-indigo-600 text-indigo-600 dark:text-white shadow-sm'
+                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {code}
+              </button>
+            ))}
           </div>
 
           <button
             type="button"
             onClick={toggleTheme}
             className="p-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors"
-            title={theme === 'dark' ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
-            aria-label="Alternar tema"
+            title={theme === 'dark' ? t.themeToLight : t.themeToDark}
+            aria-label={t.themeAria}
           >
-            {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-600" />}
+            {theme === 'dark' ? (
+              <Sun className="w-4 h-4 text-amber-400" />
+            ) : (
+              <Moon className="w-4 h-4 text-indigo-600" />
+            )}
           </button>
         </div>
       </div>

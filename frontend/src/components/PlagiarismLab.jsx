@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   FileText,
   Plus,
@@ -13,42 +13,42 @@ import {
 } from 'lucide-react';
 import { analyzePlagiarism, fetchPlagiarismPresets } from '../services/api';
 
+const MAX_DOCUMENTS = 8;
+const MAX_UPLOAD_BYTES = 100 * 1024;
+
 const TIER_STYLES = {
   NONE: {
     stroke: '#10b981',
     badge: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
-    labelPt: 'Sem Plágio',
   },
   MINIMAL: {
     stroke: '#06b6d4',
     badge: 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border-cyan-500/30',
-    labelPt: 'Mínima',
   },
   MODERATE: {
     stroke: '#f59e0b',
     badge: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
-    labelPt: 'Moderada',
   },
   SUBSTANTIAL: {
     stroke: '#f97316',
     badge: 'bg-orange-500/15 text-orange-600 dark:text-orange-400 border-orange-500/30',
-    labelPt: 'Substancial',
   },
   HIGH: {
     stroke: '#ef4444',
     badge: 'bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/30',
-    labelPt: 'Alta Similaridade',
   },
 };
 
 const FALLBACK_DOCUMENTS = [
   {
-    name: 'Texto Base (Original)',
-    text: 'O detector de plágio utiliza o modelo de espaço vetorial com ponderação TF-IDF e similaridade de cossenos para medir a proximidade semântica entre documentos acadêmicos.',
+    id: 1,
+    name: 'Reference Paper',
+    text: 'Information retrieval systems represent text documents as weighted vectors using term frequency and inverse document frequency. Cosine similarity computes the angle between document vectors to estimate lexical overlap independently of document length.',
   },
   {
-    name: 'Paráfrase Suspeita',
-    text: 'Um sistema detector de plágio aplica o modelo de espaço vetorial com pesos TF-IDF e cálculo de similaridade de cossenos para avaliar a proximidade entre documentos acadêmicos.',
+    id: 2,
+    name: 'Heavy Overlap Draft',
+    text: 'Modern information retrieval systems encode text documents into weighted vectors through term frequency and inverse document frequency, using cosine similarity to compute the angle and measure lexical overlap regardless of document length.',
   },
 ];
 
@@ -93,15 +93,22 @@ function SimilarityGauge({ percentage, level }) {
   );
 }
 
-export default function PlagiarismLab() {
+export default function PlagiarismLab({ t }) {
+  const nextDocIdRef = useRef(10);
   const [presets, setPresets] = useState([]);
   const [documents, setDocuments] = useState(FALLBACK_DOCUMENTS);
-  const [language, setLanguage] = useState('portuguese');
+  const [language, setLanguage] = useState('english');
   const [smoothIdf, setSmoothIdf] = useState(true);
   const [topK, setTopK] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
+
+  const attachIds = (docs) =>
+    docs.map((doc) => {
+      nextDocIdRef.current += 1;
+      return { id: nextDocIdRef.current, name: doc.name, text: doc.text };
+    });
 
   useEffect(() => {
     let active = true;
@@ -110,7 +117,7 @@ export default function PlagiarismLab() {
         if (!active || !data?.presets?.length) return;
         setPresets(data.presets);
         const initial = data.presets[0];
-        setDocuments(initial.documents);
+        setDocuments(attachIds(initial.documents));
         setLanguage(initial.language);
       })
       .catch(() => {
@@ -122,39 +129,49 @@ export default function PlagiarismLab() {
   }, []);
 
   const handleLoadPreset = (preset) => {
-    setDocuments(preset.documents.map((d) => ({ ...d })));
+    setDocuments(attachIds(preset.documents));
     setLanguage(preset.language);
     setError('');
     setResult(null);
   };
 
-  const handleDocChange = (index, field, value) => {
+  const handleDocChange = (docId, field, value) => {
     setDocuments((prev) =>
-      prev.map((doc, i) => (i === index ? { ...doc, [field]: value } : doc))
+      prev.map((doc) => (doc.id === docId ? { ...doc, [field]: value } : doc))
     );
   };
 
-  const handleUploadTxt = async (index, file) => {
+  const handleUploadTxt = async (docId, inputEl) => {
+    const file = inputEl.files?.[0];
+    inputEl.value = '';
     if (!file) return;
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setError(t.plagErrFileTooLarge);
+      return;
+    }
     const text = await file.text();
+    setError('');
     setDocuments((prev) =>
-      prev.map((doc, i) =>
-        i === index ? { name: file.name.replace(/\.txt$/i, ''), text } : doc
+      prev.map((doc) =>
+        doc.id === docId
+          ? { ...doc, name: file.name.replace(/\.txt$/i, ''), text }
+          : doc
       )
     );
   };
 
   const handleAddCandidate = () => {
-    if (documents.length >= 6) return;
+    if (documents.length >= MAX_DOCUMENTS) return;
+    nextDocIdRef.current += 1;
     setDocuments((prev) => [
       ...prev,
-      { name: `Documento Comparado ${prev.length}`, text: '' },
+      { id: nextDocIdRef.current, name: `${t.plagDefaultCandidate} ${prev.length}`, text: '' },
     ]);
   };
 
-  const handleRemoveCandidate = (index) => {
-    if (documents.length <= 2 || index === 0) return;
-    setDocuments((prev) => prev.filter((_, i) => i !== index));
+  const handleRemoveCandidate = (docId) => {
+    if (documents.length <= 2) return;
+    setDocuments((prev) => prev.filter((doc, idx) => idx === 0 || doc.id !== docId));
   };
 
   const handleAnalyze = async (e) => {
@@ -162,12 +179,12 @@ export default function PlagiarismLab() {
     setError('');
 
     const cleaned = documents.map((d, idx) => ({
-      name: d.name.trim() || (idx === 0 ? 'Documento Base' : `Documento ${idx}`),
+      name: d.name.trim() || (idx === 0 ? t.plagDefaultBase : `${t.plagDefaultCandidate} ${idx}`),
       text: d.text.trim(),
     }));
 
     if (cleaned.some((d) => !d.text)) {
-      setError('Preencha o texto de todos os documentos antes de executar a análise TF-IDF.');
+      setError(t.plagErrEmpty);
       return;
     }
 
@@ -182,7 +199,7 @@ export default function PlagiarismLab() {
       });
       setResult(data);
     } catch (err) {
-      setError(err.message || 'Erro ao executar análise TF-IDF.');
+      setError(err.message || t.plagErrGeneric);
     } finally {
       setLoading(false);
     }
@@ -195,17 +212,17 @@ export default function PlagiarismLab() {
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
             <Scale className="w-3.5 h-3.5" />
-            Modelo de Espaço Vetorial · TF-IDF + Similaridade de Cossenos
+            {t.plagBadge}
           </div>
           <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-            Detector de Plágio por Álgebra Linear
+            {t.plagTitle}
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
-            Compare um documento base contra um ou mais textos candidatos usando cálculo manual de{' '}
+            {t.plagSubtitlePrefix}{' '}
             <code className="font-mono text-xs px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">
               TF × IDF
             </code>
-            , produto escalar e norma Euclidiana L2.
+            {t.plagSubtitleSuffix}
           </p>
         </div>
 
@@ -225,28 +242,27 @@ export default function PlagiarismLab() {
 
       {/* Controls & Documents Form */}
       <form onSubmit={handleAnalyze} className="space-y-5">
-        {/* Parameters Toolbar */}
         <div className="rounded-2xl p-4 bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-4">
             <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
-              <span>Idioma (Stopwords):</span>
+              <span>{t.plagLangLabel}</span>
               <select
                 value={language}
                 onChange={(e) => setLanguage(e.target.value)}
                 className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
-                <option value="portuguese">Português</option>
                 <option value="english">English</option>
+                <option value="portuguese">Português</option>
               </select>
             </label>
 
             <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
-              <span>Top-K Termos:</span>
+              <span>{t.plagTopKLabel}</span>
               <input
                 type="number"
                 min="1"
                 max="200"
-                placeholder="Todos"
+                placeholder={t.plagTopKPlaceholder}
                 value={topK}
                 onChange={(e) => setTopK(e.target.value)}
                 className="w-20 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -260,7 +276,7 @@ export default function PlagiarismLab() {
                 onChange={(e) => setSmoothIdf(e.target.checked)}
                 className="rounded border-slate-400 text-indigo-600 focus:ring-indigo-500"
               />
-              <span>Smooth IDF (+1)</span>
+              <span>{t.plagSmoothIdf}</span>
             </label>
           </div>
 
@@ -268,11 +284,11 @@ export default function PlagiarismLab() {
             <button
               type="button"
               onClick={handleAddCandidate}
-              disabled={documents.length >= 6}
+              disabled={documents.length >= MAX_DOCUMENTS}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 disabled:opacity-40 transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
-              Adicionar Documento
+              {t.plagAddDoc}
             </button>
 
             <button
@@ -283,12 +299,12 @@ export default function PlagiarismLab() {
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Calculando Vetores...
+                  {t.plagAnalyzing}
                 </>
               ) : (
                 <>
                   <Sparkles className="w-4 h-4" />
-                  Analisar Similaridade
+                  {t.plagAnalyze}
                 </>
               )}
             </button>
@@ -306,7 +322,7 @@ export default function PlagiarismLab() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {documents.map((doc, idx) => (
             <div
-              key={idx}
+              key={doc.id}
               className={`rounded-2xl p-4 bg-white dark:bg-slate-900/70 border transition-colors ${
                 idx === 0
                   ? 'border-indigo-500/50 dark:border-indigo-500/40 ring-1 ring-indigo-500/15'
@@ -323,12 +339,12 @@ export default function PlagiarismLab() {
                   <input
                     type="text"
                     value={doc.name}
-                    onChange={(e) => handleDocChange(idx, 'name', e.target.value)}
+                    onChange={(e) => handleDocChange(doc.id, 'name', e.target.value)}
                     className="w-full bg-transparent font-bold text-sm text-slate-900 dark:text-white focus:outline-none border-b border-transparent focus:border-indigo-500"
                   />
                   {idx === 0 && (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 shrink-0">
-                      Base
+                      {t.plagBaseBadge}
                     </span>
                   )}
                 </div>
@@ -336,22 +352,22 @@ export default function PlagiarismLab() {
                 <div className="flex items-center gap-1.5 shrink-0">
                   <label
                     className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors"
-                    title="Carregar arquivo .txt"
+                    title={t.plagUploadTitle}
                   >
                     <Upload className="w-3.5 h-3.5" />
                     <input
                       type="file"
                       accept=".txt,text/plain"
                       className="hidden"
-                      onChange={(e) => handleUploadTxt(idx, e.target.files?.[0])}
+                      onChange={(e) => handleUploadTxt(doc.id, e.target)}
                     />
                   </label>
                   {idx > 0 && documents.length > 2 && (
                     <button
                       type="button"
-                      onClick={() => handleRemoveCandidate(idx)}
+                      onClick={() => handleRemoveCandidate(doc.id)}
                       className="p-1.5 rounded-lg text-slate-500 hover:text-red-500 hover:bg-red-500/10 transition-colors"
-                      title="Remover documento"
+                      title={t.plagRemoveTitle}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -362,12 +378,8 @@ export default function PlagiarismLab() {
               <textarea
                 rows={5}
                 value={doc.text}
-                onChange={(e) => handleDocChange(idx, 'text', e.target.value)}
-                placeholder={
-                  idx === 0
-                    ? 'Cole aqui o texto original de referência...'
-                    : 'Cole aqui o texto candidato para verificar similaridade...'
-                }
+                onChange={(e) => handleDocChange(doc.id, 'text', e.target.value)}
+                placeholder={idx === 0 ? t.plagBasePlaceholder : t.plagCandPlaceholder}
                 className="w-full rounded-xl p-3 text-sm leading-relaxed bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y"
               />
             </div>
@@ -381,11 +393,11 @@ export default function PlagiarismLab() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <CheckCircle2 className="w-5 h-5 text-emerald-500" />
-              Resultados da Comparação Vetorial
+              {t.plagResultsHeading}
             </h2>
             <span className="text-xs font-mono px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-              Vocabulário: {result.vocabulary_size} termos únicos · Smooth IDF:{' '}
-              {result.smooth_idf ? 'Ativo' : 'Clássico'}
+              {t.plagVocabPrefix}: {result.vocabulary_size} {t.plagUniqueTerms} · Smooth IDF:{' '}
+              {result.smooth_idf ? t.plagSmoothOn : t.plagSmoothOff}
             </span>
           </div>
 
@@ -393,6 +405,7 @@ export default function PlagiarismLab() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {result.comparisons.map((comp) => {
               const tier = TIER_STYLES[comp.level] || TIER_STYLES.MINIMAL;
+              const tierLabel = t.tiers[comp.level] || comp.level;
               return (
                 <div
                   key={comp.doc_b_index}
@@ -409,7 +422,7 @@ export default function PlagiarismLab() {
                         <span
                           className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border ${tier.badge}`}
                         >
-                          {tier.labelPt} ({comp.level})
+                          {tierLabel} ({comp.level})
                         </span>
                       </div>
                       <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
@@ -427,12 +440,10 @@ export default function PlagiarismLab() {
                   {/* Overlapping Terms */}
                   <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-2">
-                      Termos Compartilhados de Maior Peso TF-IDF ({comp.shared_terms.length})
+                      {t.plagSharedHeading} ({comp.shared_terms.length})
                     </span>
                     {comp.shared_terms.length === 0 ? (
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Nenhum termo relevante em comum após filtragem de stopwords.
-                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">{t.plagNoShared}</p>
                     ) : (
                       <div className="flex flex-wrap gap-1.5">
                         {comp.shared_terms.map((item) => (
@@ -457,7 +468,7 @@ export default function PlagiarismLab() {
           {/* Top Terms per Document */}
           <div className="rounded-2xl p-5 bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-4">
             <h3 className="text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-              Principais Termos TF-IDF por Documento
+              {t.plagTopTermsHeading}
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {result.documents.map((doc) => {
@@ -472,22 +483,22 @@ export default function PlagiarismLab() {
                         {doc.name}
                       </span>
                       <span className="text-[10px] font-mono text-slate-500">
-                        {doc.unique_terms} termos
+                        {doc.unique_terms} {t.plagTermsUnit}
                       </span>
                     </div>
                     <div className="space-y-1.5">
-                      {doc.top_terms.map((t) => (
-                        <div key={t.term} className="space-y-0.5">
+                      {doc.top_terms.map((item) => (
+                        <div key={item.term} className="space-y-0.5">
                           <div className="flex justify-between text-[11px] font-mono">
-                            <span className="text-slate-700 dark:text-slate-300">{t.term}</span>
+                            <span className="text-slate-700 dark:text-slate-300">{item.term}</span>
                             <span className="text-indigo-600 dark:text-indigo-400">
-                              {t.weight.toFixed(3)}
+                              {item.weight.toFixed(3)}
                             </span>
                           </div>
                           <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                             <div
                               className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-400"
-                              style={{ width: `${Math.max(8, (t.weight / maxWeight) * 100)}%` }}
+                              style={{ width: `${Math.max(8, (item.weight / maxWeight) * 100)}%` }}
                             />
                           </div>
                         </div>

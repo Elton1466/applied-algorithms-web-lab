@@ -57,7 +57,7 @@ export function unprojectPoint(px, py, bounds, width, height, padding = 36) {
 }
 
 export function generateRandomCities(count = 14) {
-  const safeCount = Math.max(3, Math.min(40, Number(count) || 14));
+  const safeCount = Math.max(3, Math.min(60, Number(count) || 14));
   const cities = [];
   for (let i = 0; i < safeCount; i += 1) {
     cities.push({
@@ -77,8 +77,12 @@ export function formatRouteLabels(route, cities) {
   return labels.join(' → ');
 }
 
-export function buildEvolutionCsv(history) {
-  const header = 'Geracao,Melhor_Distancia,Distancia_Media,Pior_Distancia,Desvio_Padrao,Maior_Aptidao,Melhor_Rota';
+export function buildEvolutionCsv(history, lang = 'en') {
+  const header =
+    lang === 'pt'
+      ? 'Geracao,Melhor_Distancia,Distancia_Media,Pior_Distancia,Desvio_Padrao,Maior_Aptidao,Melhor_Rota'
+      : 'Generation,Best_Distance,Mean_Distance,Worst_Distance,Std_Dev,Max_Fitness,Best_Route';
+
   const rows = (history || []).map((frame) => {
     const routeStr = `"[${(frame.best_route || []).join(', ')}]"`;
     return [
